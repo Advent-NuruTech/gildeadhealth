@@ -34,11 +34,11 @@ const pillars = [
 
 const serviceAreaImages: Record<string, { src: string; alt: string }> = {
   "Health & wellness consultancy": {
-    src: "/assets/Health & wellness consultancy.jpg",
+    src: "/assets/health-wellness-consultancy.jpg",
     alt: "Health and wellness consultation materials",
   },
   "Nutrition & healthy food": {
-    src: "/assets/Nutrition & healthy food.jpg",
+    src: "/assets/nutrition-healthy-food.jpg",
     alt: "A colourful selection of fresh whole foods",
   },
   "Wellness coaching": {
@@ -50,11 +50,11 @@ const serviceAreaImages: Record<string, { src: string; alt: string }> = {
     alt: "A thriving garden of herbs and vegetables",
   },
   "Medical-missionary & community health": {
-    src: "/assets/Medical-missionary & community health.jpg",
+    src: "/assets/medical-missionary-community-health.jpg",
     alt: "Community health outreach and first-aid education materials",
   },
   "Training, media & hospitality": {
-    src: "/assets/Training, media & hospitality.jpg",
+    src: "/assets/training-media-hospitality.jpg",
     alt: "A wellness training and hospitality session",
   },
 };
