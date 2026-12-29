@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
 import { BUILT_IN_FORMS, type FormTemplate } from "@/lib/forms-config";
 import { validateFormDocument } from "@/lib/forms-server";
@@ -11,6 +11,16 @@ export const runtime = "nodejs";
 
 const collectionName = "formTemplates";
 const formIdPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+type FormTemplateRecord = {
+  fileName?: unknown;
+  title?: unknown;
+  description?: unknown;
+  fileType?: unknown;
+  fileKey?: unknown;
+  enabled?: unknown;
+  updatedAt?: unknown;
+};
 
 function documentType(fileName: string, storedType?: unknown): string {
   if (typeof storedType === "string" && storedType) return storedType;
@@ -31,11 +41,16 @@ export async function GET(request: NextRequest) {
     if (adminView) await requireAdmin(request);
 
     const snapshot = await firestore().collection(collectionName).get();
-    const records = new Map(snapshot.docs.map((document) => [document.id, document.data()]));
+    const records = new Map<string, FormTemplateRecord>(
+      snapshot.docs.map((document: QueryDocumentSnapshot<DocumentData>): [string, FormTemplateRecord] => [
+        document.id,
+        document.data(),
+      ]),
+    );
     const builtInIds = new Set<string>(BUILT_IN_FORMS.map((form) => form.id));
     const templates: FormTemplate[] = [
       ...BUILT_IN_FORMS.map((form) => {
-        const record = records.get(form.id) ?? {};
+        const record: FormTemplateRecord = records.get(form.id) ?? {};
         const fileName = typeof record.fileName === "string" ? record.fileName : form.fileName;
         return {
           ...form,
@@ -52,8 +67,8 @@ export async function GET(request: NextRequest) {
         };
       }),
       ...snapshot.docs
-        .filter((document) => !builtInIds.has(document.id))
-        .map((document) => {
+        .filter((document: QueryDocumentSnapshot<DocumentData>) => !builtInIds.has(document.id))
+        .map((document: QueryDocumentSnapshot<DocumentData>) => {
           const record = document.data();
           const fileName = typeof record.fileName === "string" ? record.fileName : "form";
           return {

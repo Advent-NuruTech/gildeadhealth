@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHmac } from "node:crypto";
 import { getStorage } from "firebase-admin/storage";
-import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type DocumentData, type Firestore, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { adminApp } from "@/lib/firebase/admin";
 import { firestore } from "@/lib/firestore";
 import { requireAdmin } from "@/lib/auth";
@@ -91,7 +91,7 @@ function emailDocument(campaign: Campaign, recipient: Recipient, baseUrl: string
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(campaign.subject)}</title></head><body style="margin:0;background:${brand.colors.canvas};color:${brand.colors.ink};font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="width:100%;background:${brand.colors.canvas};padding:18px 8px"><tr><td align="center"><table role="presentation" width="720" cellspacing="0" cellpadding="0" style="width:100%;max-width:720px;background:${brand.colors.surface};border:1px solid ${brand.colors.border};border-radius:12px;overflow:hidden"><tr><td align="center" style="padding:28px 24px;background:${brand.colors.primaryDeep};color:#fff"><img src="${siteUrl}/assets/logo.jpeg" alt="Gilead Medicare" width="78" height="78" style="display:block;width:78px;height:78px;object-fit:cover;border-radius:16px;margin:0 auto 12px;border:0"><div style="font-size:12px;letter-spacing:3px;font-weight:800">GILEAD MEDICARE</div><div style="height:1px;width:64px;background:${brand.colors.primary};margin:15px auto 11px"></div><div style="font-size:17px;line-height:1.4;font-style:italic">${escapeHtml(campaign.letterTitle)}</div></td></tr><tr><td style="padding:34px 38px 38px"><p style="margin:0 0 16px;font-size:17px;line-height:1.5">${escapeHtml(greeting)}</p><h1 style="font-size:34px;line-height:1.18;letter-spacing:-.5px;margin:0 0 24px;color:${brand.colors.ink};font-family:Georgia,serif">${escapeHtml(campaign.headline)}</h1><div style="font-size:17px;line-height:1.7;color:${brand.colors.ink}">${body}</div>${options.contentAfterBody ?? ""}${button}</td></tr><tr><td style="padding:22px 24px;background:${brand.colors.soft};border-top:1px solid ${brand.colors.border};color:${brand.colors.muted};font-size:13px;line-height:1.8;text-align:center"><strong style="color:${brand.colors.primaryDeep};letter-spacing:1.5px">GILEAD MEDICARE</strong><br>Health education · wellness · community care<br><a href="${siteUrl}" style="color:${brand.colors.primaryDeep};text-decoration:underline">Visit Gilead Medicare</a>${unsubscribe ? `<br><a href="${escapeHtml(unsubscribe)}" style="color:${brand.colors.primaryDeep};text-decoration:underline">Unsubscribe</a>` : ""}</td></tr></table></td></tr></table></body></html>`;
 }
 
-export function getMailDb() { return firestore(); }
+export function getMailDb(): Firestore { return firestore(); }
 export function getMailStorageBucket() { return getStorage(adminApp()).bucket(); }
 
 export async function requireMailAdmin(request: Request) {
@@ -116,7 +116,7 @@ export async function getCampaignRecipients(mailDb: Firestore, campaign: Campaig
   const snapshot = await mailDb.collection(collection).where("status", "==", status).get();
   const selected = new Set(audience.recipientIds);
   const since = audience.since ? new Date(audience.since).getTime() : 0;
-  return snapshot.docs.flatMap((document) => {
+  return snapshot.docs.flatMap((document: QueryDocumentSnapshot<DocumentData>) => {
     const data = document.data();
     const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
     if (!emailPattern.test(email)) return [];
@@ -129,13 +129,13 @@ export async function getCampaignRecipients(mailDb: Firestore, campaign: Campaig
 
 export async function saveDeliveryHistory(
   mailDb: Firestore,
-  data: FirebaseFirestore.DocumentData,
+  data: DocumentData,
   sent: number,
   rootHistoryId?: string,
   baseline = 1,
 ) {
   const historyRef = mailDb.collection("mailingHistory").doc();
-  await mailDb.runTransaction(async (transaction) => {
+  await mailDb.runTransaction(async (transaction: Transaction) => {
     let deliveryNumber = 1;
     if (rootHistoryId) {
       const counterRef = mailDb.collection("mailingDeliveryCounters").doc(rootHistoryId);

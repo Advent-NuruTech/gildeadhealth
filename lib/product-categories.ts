@@ -40,14 +40,14 @@ export async function getProductCategories(options: {
   const db = firestore();
   const collection = db.collection("productCategories");
   const snapshot = await collection.get();
-  const configured = snapshot.docs.some((document) => document.id === CONFIG_ID);
+  const configured = snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) => document.id === CONFIG_ID);
   let categories = snapshot.docs
-    .filter((document) => document.id !== CONFIG_ID)
+    .filter((document: QueryDocumentSnapshot<DocumentData>) => document.id !== CONFIG_ID)
     .map(recordFromDocument)
-    .filter((item): item is ProductCategory => item !== null);
+    .filter((item: ProductCategory | null): item is ProductCategory => item !== null);
 
   if (!configured) {
-    const known = new Map(categories.map((item) => [item.id, item]));
+    const known = new Map(categories.map((item: ProductCategory) => [item.id, item]));
     for (const category of DEFAULT_CATEGORIES) {
       if (!known.has(category.id)) known.set(category.id, { ...category, count: 0 });
     }
@@ -72,7 +72,7 @@ export async function getProductCategories(options: {
     const latest = new Map<string, number>();
     for (const product of products) {
       if (!options.includeInactive && product.data().status !== "active") continue;
-      const category = categories.find((item) => item.id === product.data().category);
+      const category = categories.find((item: ProductCategory) => item.id === product.data().category);
       if (category) {
         category.count += 1;
         const data = product.data();
@@ -86,12 +86,12 @@ export async function getProductCategories(options: {
     }
   }
 
-  return categories.sort((left, right) => left.order - right.order || left.name.localeCompare(right.name));
+  return categories.sort((left: ProductCategory, right: ProductCategory) => left.order - right.order || left.name.localeCompare(right.name));
 }
 
 export async function assertUniqueProductCategorySlug(slug: string, excludingId?: string) {
   const snapshot = await firestore().collection("productCategories").get();
-  const duplicate = snapshot.docs.some((document) =>
+  const duplicate = snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) =>
     document.id !== excludingId && document.data().slug === slug,
   );
   if (duplicate) throw new HttpError(409, "A product category with this name already exists");
@@ -103,7 +103,7 @@ export async function validateProductCategory(
 ) {
   const categories = await getProductCategories({ initialize: true, includeInactive: true, includeCounts: false });
   const categoryId = metadata.category ?? existing.category ?? "seeds";
-  if (typeof categoryId !== "string" || !categories.some((item) => item.id === categoryId)) {
+  if (typeof categoryId !== "string" || !categories.some((item: ProductCategory) => item.id === categoryId)) {
     throw new HttpError(400, "Select a valid product category");
   }
   metadata.category = categoryId;
@@ -111,10 +111,10 @@ export async function validateProductCategory(
 
 export async function updateProductsForCategoryChange(sourceId: string, replacementId: string) {
   const products = await firestore().collection("products").get();
-  const matching = products.docs.filter((product) => product.data().category === sourceId);
+  const matching = products.docs.filter((product: QueryDocumentSnapshot<DocumentData>) => product.data().category === sourceId);
   for (let index = 0; index < matching.length; index += 450) {
     const batch = firestore().batch();
-    matching.slice(index, index + 450).forEach((product) => batch.update(product.ref, {
+    matching.slice(index, index + 450).forEach((product: QueryDocumentSnapshot<DocumentData>) => batch.update(product.ref, {
       category: replacementId,
       updatedAt: FieldValue.serverTimestamp(),
     }));

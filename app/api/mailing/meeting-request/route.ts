@@ -1,3 +1,4 @@
+import type { Transaction } from "firebase-admin/firestore";
 import { createHash, randomUUID } from "node:crypto";
 import { getMailDb, FieldValue, sendMeetingRequestWelcome } from "@/lib/mailing-server";
 import { notifyAdmins, notifySafely } from "@/lib/notifications";
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     const member = mailDb.collection("onlineMeetingMembers").doc(memberId);
     const contact = mailDb.collection("contacts").doc(randomUUID());
     const now = FieldValue.serverTimestamp();
-    const result = await mailDb.runTransaction(async (transaction) => {
+    const result = await mailDb.runTransaction(async (transaction: Transaction) => {
       const prior = await transaction.get(member);
       transaction.set(contact, { category: "meeting-link", name, email, phone, message, createdAt: now });
       if (!prior.exists) {

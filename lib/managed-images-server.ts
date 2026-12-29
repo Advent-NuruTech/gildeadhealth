@@ -1,4 +1,5 @@
 import "server-only";
+import type { DocumentData, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { deleteImage, validateManagedPublicId } from "@/lib/cloudinary";
 import { firestore } from "@/lib/firestore";
 import { isManagedImageKey, managedImageIdFromUrl } from "@/lib/managed-images";
@@ -15,8 +16,8 @@ export async function imageIsReferenced(id: string, excludeArticleId?: string, e
     firestore().collection("articles").get(),
     firestore().collection("products").get(),
   ]);
-  if (articles.docs.some((article) => article.id !== excludeArticleId && typeof article.data().featuredImage === "string" && managedImageIdFromUrl(article.data().featuredImage) === id)) return true;
-  return products.docs.some((product) => {
+  if (articles.docs.some((article: QueryDocumentSnapshot<DocumentData>) => article.id !== excludeArticleId && typeof article.data().featuredImage === "string" && managedImageIdFromUrl(article.data().featuredImage) === id)) return true;
+  return products.docs.some((product: QueryDocumentSnapshot<DocumentData>) => {
     if (product.id === excludeProductId) return false;
     const data = product.data();
     const images = Array.isArray(data.images) ? data.images : [];

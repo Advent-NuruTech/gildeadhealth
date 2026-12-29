@@ -1,6 +1,7 @@
 import "server-only";
 
 import { unstable_cache } from "next/cache";
+import type { DocumentData, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { listAuthors, resolveAuthors } from "@/lib/authors";
 import { serializeArticle } from "@/lib/articles";
 import { PUBLIC_ARTICLES_TAG, PUBLIC_PRODUCTS_TAG, PRODUCT_CATEGORIES_TAG, RESOURCE_TAXONOMY_TAG } from "@/lib/cache-tags";
@@ -56,7 +57,7 @@ async function readPublishedArticlesFromFirestore(): Promise<PublicArticleDatase
   const resourceCategories = await getResourceTaxonomy({
     articleDocuments: snapshot.docs,
   });
-  const articles = snapshot.docs.map((document) => ({
+  const articles = snapshot.docs.map((document: QueryDocumentSnapshot<DocumentData>) => ({
     ...serializeArticle(document),
     ...resolveArticleAssignment(document.data(), resourceCategories),
   }));

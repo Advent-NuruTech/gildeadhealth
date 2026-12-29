@@ -1,3 +1,4 @@
+import type { Transaction } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { getMailDb, FieldValue, sendNewsletterWelcome } from "@/lib/mailing-server";
 import { notifyAdmins, notifySafely } from "@/lib/notifications";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
     const mailDb = getMailDb();
     const id = createHash("sha256").update(email).digest("hex");
     const subscriber = mailDb.collection("newsletterSubscribers").doc(id);
-    const result = await mailDb.runTransaction(async (transaction) => {
+    const result = await mailDb.runTransaction(async (transaction: Transaction) => {
       const prior = await transaction.get(subscriber);
       if (prior.exists && prior.get("status") === "active") {
         if (name && name !== prior.get("name")) transaction.update(subscriber, { name, updatedAt: FieldValue.serverTimestamp() });

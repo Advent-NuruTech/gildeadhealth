@@ -1,6 +1,6 @@
 import "server-only";
 
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { firestore } from "@/lib/firestore";
 
 export type NotificationInput = {
@@ -37,7 +37,7 @@ export async function notifyUser(uid: string, input: NotificationInput) {
 
 export async function notifyAdmins(input: NotificationInput) {
   const administrators = await firestore().collection("users").where("role", "==", "admin").get();
-  await Promise.all(administrators.docs.map((administrator) => notifyUser(administrator.id, input)));
+  await Promise.all(administrators.docs.map((administrator: QueryDocumentSnapshot<DocumentData>) => notifyUser(administrator.id, input)));
 }
 
 /** Notifications must never make a completed customer transaction fail. */

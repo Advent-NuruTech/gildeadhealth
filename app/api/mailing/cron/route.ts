@@ -1,3 +1,4 @@
+import type { Transaction } from "firebase-admin/firestore";
 import { createHash, timingSafeEqual } from "node:crypto";
 import {
   FieldValue, getCampaignRecipients, getEmailsSentCount, getMailDb, parseCampaignAudience, Timestamp,
@@ -80,7 +81,7 @@ export async function GET(request: Request) {
     const baseUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") || `https://${process.env.VERCEL_URL ?? new URL(request.url).host}`;
     for (const candidate of due.docs) {
       const ref = candidate.ref;
-      const claim = await mailDb.runTransaction(async (transaction) => {
+      const claim = await mailDb.runTransaction(async (transaction: Transaction) => {
         const current = await transaction.get(ref);
         const data = current.data() as (MailSchedule & { nextSendAt?: Timestamp; processingUntil?: Timestamp; retryFor?: number; retryCount?: number }) | undefined;
         if (!current.exists || !data?.active || !data.nextSendAt || data.nextSendAt.toMillis() > Date.now() ||

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
 import { BUILT_IN_FORMS } from "@/lib/forms-config";
 import { validateFormDocument } from "@/lib/forms-server";
@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
       .orderBy("createdAt", "desc")
       .limit(200)
       .get();
-    const submissions = snapshot.docs.map((document) => {
+    const submissions = snapshot.docs.map((document: QueryDocumentSnapshot<DocumentData>) => {
       const data = document.data();
       return {
         id: document.id,

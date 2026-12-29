@@ -1,8 +1,9 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAdmin, requireAuth } from "@/lib/auth";
 import { PUBLIC_PRODUCTS_TAG } from "@/lib/cache-tags";
+import type { ProductVariant } from "@/lib/types";
 import {
   beginD1ReadModelUpdate,
   markD1ReadModelReady,
@@ -28,8 +29,8 @@ export async function POST(request: NextRequest) {
     const orderReference = database.collection("orders").doc();
     const productReferences = [...new Set(input.items.map((item) => item.product))].map((id) => database.collection("products").doc(id));
 
-    await database.runTransaction(async (transaction) => {
-      const products = await Promise.all(productReferences.map ( (reference) => transaction.get(reference)));
+    await database.runTransaction(async (transaction: Transaction) => {
+      const products = await Promise.all(productReferences.map((reference) => transaction.get(reference)));
       const byId = new Map(products.map((product) => [product.id, product]));
       const updates = new Map<string, { variants?: Array<{ id: string; name: string; price: number; stockQuantity: number; image?: string }>; stockQuantity: number }>();
       const items = input.items.map((requested) => {
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
         if (!product?.exists) throw new HttpError(400, "A product in your cart was not found");
         const data = product.data() ?? {};
         const variants = Array.isArray(data.variants) ? data.variants : [];
-        const update = updates.get(product.id) ?? { variants: variants.length ? variants.map((v) => ({ ...v })) : undefined, stockQuantity: Number(data.stockQuantity ?? 0) };
+        const update = updates.get(product.id) ?? { variants: variants.length ? variants.map((v: ProductVariant) => ({ ...v })) : undefined, stockQuantity: Number(data.stockQuantity ?? 0) };
         if (data.status !== "active") throw new HttpError(400, `Product ${String(data.name)} is unavailable`);
         const variant = update.variants?.find((v) => v.id === requested.variantId);
         if ((update.variants && !variant) || (!update.variants && requested.variantId)) throw new HttpError(400, `Please select an available option for ${String(data.name)}`);
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
         return { product: product.id, ...(variant ? { variantId: variant.id, variantName: variant.name } : {}), name: String(data.name ?? "Product"), price, quantity: requested.quantity, image: variant?.image || (Array.isArray(data.images) && typeof data.images[0] === "string" ? data.images[0] : "") };
       });
       for (const [id, update] of updates) {
-        const stockQuantity = update.variants ? update.variants.reduce((sum, v) => sum + v.stockQuantity, 0) : update.stockQuantity;
+        const stockQuantity = update.variants ? update.variants.reduce((sum: number, v: ProductVariant) => sum + v.stockQuantity, 0) : update.stockQuantity;
         transaction.update(byId.get(id)!.ref, { ...(update.variants ? { variants: update.variants } : {}), stockQuantity, inStock: stockQuantity > 0, updatedAt: FieldValue.serverTimestamp() });
       }
       const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
@@ -123,9 +124,9 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(100, Math.max(1, Number(request.nextUrl.searchParams.get("limit")) || 20));
     const snapshot = await firestore().collection("orders").get();
     const matching = snapshot.docs
-      .filter((document) => !status || document.data().orderStatus === status)
-      .filter((document) => !paymentStatus || document.data().paymentStatus === paymentStatus)
-      .sort((left, right) => timestamp(right.data().createdAt) - timestamp(left.data().createdAt));
+      .filter((document: QueryDocumentSnapshot<DocumentData>) => !status || document.data().orderStatus === status)
+      .filter((document: QueryDocumentSnapshot<DocumentData>) => !paymentStatus || document.data().paymentStatus === paymentStatus)
+      .sort((left: QueryDocumentSnapshot<DocumentData>, right: QueryDocumentSnapshot<DocumentData>) => timestamp(right.data().createdAt) - timestamp(left.data().createdAt));
     const total = matching.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const currentPage = Math.min(page, totalPages);

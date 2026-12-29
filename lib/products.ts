@@ -1,7 +1,7 @@
 import "server-only";
 
 import slugify from "slugify";
-import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type DocumentSnapshot, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
 import { richTextToPlainText, sanitizeRichText } from "@/lib/rich-text";
@@ -222,7 +222,7 @@ export function productSlug(name: string): string {
 
 export async function assertUniqueProductSlug(slug: string, excludingId?: string) {
   const snapshot = await firestore().collection("products").where("slug", "==", slug).limit(2).get();
-  if (snapshot.docs.some((document) => document.id !== excludingId)) {
+  if (snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) => document.id !== excludingId)) {
     throw new HttpError(409, "A product with this name already exists");
   }
 }

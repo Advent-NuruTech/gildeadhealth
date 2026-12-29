@@ -1,4 +1,5 @@
 ﻿import "server-only";
+import type { DocumentData, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
 import { sanitizeRichText, richTextToPlainText } from "@/lib/rich-text";
@@ -19,7 +20,9 @@ export function authorId(value: unknown): string {
 }
 export async function listAuthors(): Promise<AuthorProfile[]> {
   const snapshot = await firestore().collection("authors").get();
-  return snapshot.docs.map((doc) => ({ id: doc.id, name: String(doc.data().name || ""), bio: String(doc.data().bio || "") })).sort((a, b) => a.name.localeCompare(b.name));
+  return snapshot.docs
+    .map((doc: QueryDocumentSnapshot<DocumentData>) => ({ id: doc.id, name: String(doc.data().name || ""), bio: String(doc.data().bio || "") }))
+    .sort((a: AuthorProfile, b: AuthorProfile) => a.name.localeCompare(b.name));
 }
 export async function selectedAuthor(value: unknown, admin: AppUser): Promise<ArticleAuthor> {
   if (value === undefined || value === "") return { uid: admin.uid, name: admin.name, email: admin.email };

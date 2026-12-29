@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
@@ -71,7 +71,7 @@ export async function PUT(
     let updated;
     let applied = false;
     try {
-      await firestore().runTransaction(async (transaction) => {
+      await firestore().runTransaction(async (transaction: Transaction) => {
         const current = await transaction.get(reference);
         if (!current.exists) throw new HttpError(404, "Product not found");
         const expected = input.expectedInventory as { stockQuantity?: number; variants?: Array<{ id: string; stockQuantity: number }> } | undefined;

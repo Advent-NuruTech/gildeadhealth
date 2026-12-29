@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { errorResponse, HttpError } from "@/lib/auth";
 import { adminAuth } from "@/lib/firebase/admin";
 import { firestore } from "@/lib/firestore";
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     }
 
     const userRef = firestore().collection("users").doc(tokenUser.uid);
-    const created = await firestore().runTransaction(async (transaction) => {
+    const created = await firestore().runTransaction(async (transaction: Transaction) => {
       const existing = await transaction.get(userRef);
       if (existing.exists) {
         if (isAdminSignup && existing.data()?.role !== "admin") {

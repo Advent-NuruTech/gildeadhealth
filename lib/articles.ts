@@ -3,7 +3,7 @@ import "server-only";
 import slugify from "slugify";
 import { createHash } from "node:crypto";
 import { richTextToPlainText, sanitizeRichText } from "@/lib/rich-text";
-import { FieldValue, type DocumentData, type DocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type DocumentSnapshot, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
 import { keyFromStudyMaterialUrl, studyMaterialUrl, validateStudyMaterialKey } from "@/lib/study-materials";
@@ -142,7 +142,7 @@ export function articleSlug(title: string): string {
 
 export async function assertUniqueArticleSlug(slug: string, excludingId?: string) {
   const snapshot = await firestore().collection("articles").where("slug", "==", slug).limit(2).get();
-  if (snapshot.docs.some((document) => document.id !== excludingId)) {
+  if (snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) => document.id !== excludingId)) {
     throw new HttpError(409, "An article with this title already exists");
   }
 }

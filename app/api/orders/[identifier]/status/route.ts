@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
@@ -15,7 +15,7 @@ export async function PUT(
     const reference = firestore().collection("orders").doc(identifier);
     const body: unknown = await request.json().catch(() => null);
     const statuses = validateStatusBody(body);
-    const previous = await firestore().runTransaction(async (transaction) => {
+    const previous = await firestore().runTransaction(async (transaction: Transaction) => {
       const document = await transaction.get(reference);
       if (!document.exists) throw new HttpError(404, "Order not found");
       const current = document.data() ?? {};

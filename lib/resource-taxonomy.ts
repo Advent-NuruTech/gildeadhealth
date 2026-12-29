@@ -137,8 +137,10 @@ export async function getResourceTaxonomy(options: {
   const db = firestore();
   const collection = db.collection("resourceCategories");
   const snapshot = await collection.get();
-  const configExists = snapshot.docs.some((document) => document.id === CONFIG_ID);
-  let records = snapshot.docs.map(recordFromDocument).filter((item): item is TaxonomyRecord => item !== null);
+  const configExists = snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) => document.id === CONFIG_ID);
+  let records = snapshot.docs
+    .map(recordFromDocument)
+    .filter((item: TaxonomyRecord | null): item is TaxonomyRecord => item !== null);
   let articleDocuments = options.articleDocuments;
 
   if (!configExists) {
@@ -146,7 +148,7 @@ export async function getResourceTaxonomy(options: {
     records = initial.records;
     articleDocuments = initial.articles;
     if (options.initialize) {
-      const operations: Array<(batch: WriteBatch) => void> = records.map((record) => (batch) => {
+      const operations: Array<(batch: WriteBatch) => void> = records.map((record: TaxonomyRecord) => (batch: WriteBatch) => {
         const { id, ...data } = record;
         batch.set(collection.doc(id), { ...data, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       });
@@ -154,7 +156,7 @@ export async function getResourceTaxonomy(options: {
         const data = article.data();
         if (typeof data.majorCategoryId === "string") continue;
         const assignment = legacyAssignment(data, records);
-        operations.push((batch) => batch.update(article.ref, { ...assignment, taxonomyMigratedAt: FieldValue.serverTimestamp() }));
+        operations.push((batch: WriteBatch) => batch.update(article.ref, { ...assignment, taxonomyMigratedAt: FieldValue.serverTimestamp() }));
       }
       await commitInChunks(operations);
       await collection.doc(CONFIG_ID).set({ version: 2, initializedAt: FieldValue.serverTimestamp() });
@@ -163,8 +165,8 @@ export async function getResourceTaxonomy(options: {
     const articlesForMigration = articleDocuments ?? (await db.collection("articles").get()).docs;
     articleDocuments = articlesForMigration;
     const operations = articlesForMigration
-      .filter((article) => typeof article.data().majorCategoryId !== "string")
-      .map((article) => (batch: WriteBatch) => batch.update(article.ref, {
+      .filter((article: QueryDocumentSnapshot<DocumentData>) => typeof article.data().majorCategoryId !== "string")
+      .map((article: QueryDocumentSnapshot<DocumentData>) => (batch: WriteBatch) => batch.update(article.ref, {
         ...legacyAssignment(article.data(), records),
         taxonomyMigratedAt: FieldValue.serverTimestamp(),
       }));
@@ -180,7 +182,7 @@ export async function getResourceTaxonomy(options: {
   if (options.includeCounts !== false) {
     const articlesForCounts = articleDocuments ?? (await db.collection("articles").get()).docs;
     articleDocuments = articlesForCounts;
-    const visible = articlesForCounts.filter((item) => options.includeDrafts || item.data().published === true);
+    const visible = articlesForCounts.filter((item: QueryDocumentSnapshot<DocumentData>) => options.includeDrafts || item.data().published === true);
     for (const article of visible) {
       const assignment = resolveArticleAssignment(article.data(), baseTaxonomy);
       majorCounts.set(assignment.majorCategoryId, (majorCounts.get(assignment.majorCategoryId) ?? 0) + 1);
@@ -189,8 +191,8 @@ export async function getResourceTaxonomy(options: {
   }
   baseTaxonomy.majors.forEach((item) => { item.count = majorCounts.get(item.id) ?? 0; });
   baseTaxonomy.subcategories.forEach((item) => { item.count = subcategoryCounts.get(item.id) ?? 0; });
-  baseTaxonomy.majors.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
-  baseTaxonomy.subcategories.sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  baseTaxonomy.majors.sort((a: ResourceMajorCategory, b: ResourceMajorCategory) => a.order - b.order || a.name.localeCompare(b.name));
+  baseTaxonomy.subcategories.sort((a: ResourceSubcategory, b: ResourceSubcategory) => a.order - b.order || a.name.localeCompare(b.name));
   return baseTaxonomy;
 }
 
@@ -223,7 +225,7 @@ export async function updateArticlesForTaxonomyChange(
   updates: Record<string, unknown>,
 ) {
   const articles = await firestore().collection("articles").get();
-  const operations = articles.docs.filter((item) => predicate(item.data())).map((item) => (batch: WriteBatch) => {
+  const operations = articles.docs.filter((item: QueryDocumentSnapshot<DocumentData>) => predicate(item.data())).map((item: QueryDocumentSnapshot<DocumentData>) => (batch: WriteBatch) => {
     batch.update(item.ref, { ...updates, updatedAt: FieldValue.serverTimestamp() });
   });
   await commitInChunks(operations);
@@ -232,7 +234,7 @@ export async function updateArticlesForTaxonomyChange(
 
 export async function assertUniqueCategorySlug(kind: "major" | "subcategory", slug: string, parentId?: string, excludingId?: string) {
   const snapshot = await firestore().collection("resourceCategories").get();
-  const duplicate = snapshot.docs.some((document) => {
+  const duplicate = snapshot.docs.some((document: QueryDocumentSnapshot<DocumentData>) => {
     if (document.id === excludingId) return false;
     const data = document.data();
     return data.kind === kind && data.slug === slug && (kind === "major" || data.parentId === parentId);

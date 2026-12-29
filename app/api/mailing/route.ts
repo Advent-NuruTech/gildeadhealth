@@ -1,5 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  type DocumentData,
+  type DocumentSnapshot,
+  type Firestore,
+  type QueryDocumentSnapshot,
+  type QuerySnapshot,
+  type Transaction,
+} from "firebase-admin/firestore";
+import {
   FieldValue, getCampaignRecipients, getEmailsSentCount, getMailDb, parseCampaignAudience, requireMailAdmin, Timestamp,
   type Campaign, type CampaignAudience, deliverCampaign, saveDeliveryHistory,
 } from "@/lib/mailing-server";
@@ -67,7 +75,7 @@ function isFirestoreReadLimit(error: unknown) {
 
 async function recordDelivery(
   request: Request,
-  mailDb: FirebaseFirestore.Firestore,
+  mailDb: Firestore,
   adminId: string,
   campaign: Campaign,
   audience: CampaignAudience,
@@ -115,10 +123,10 @@ export async function GET(request: Request) {
       mailDb.collection("onlineMeetingMembers").count().get(),
       mailDb.collection("newsletterSubscribers").count().get(),
     ]);
-    const serialize = (snapshot: FirebaseFirestore.QuerySnapshot) =>
-      snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
-    const sorted = (snapshot: FirebaseFirestore.QuerySnapshot, field: string) =>
-      snapshot.docs.sort((a, b) => {
+    const serialize = (snapshot: QuerySnapshot<DocumentData>) =>
+      snapshot.docs.map((item: QueryDocumentSnapshot<DocumentData>) => ({ id: item.id, ...item.data() }));
+    const sorted = (snapshot: QuerySnapshot<DocumentData>, field: string) =>
+      snapshot.docs.sort((a: QueryDocumentSnapshot<DocumentData>, b: QueryDocumentSnapshot<DocumentData>) => {
         const aTime = a.get(field); const bTime = b.get(field);
         return (bTime instanceof Timestamp ? bTime.toMillis() : 0) - (aTime instanceof Timestamp ? aTime.toMillis() : 0) || a.id.localeCompare(b.id);
       }).map((item) => ({ id: item.id, ...item.data() }));
@@ -166,7 +174,7 @@ export async function POST(request: Request) {
       if (name.length > 120) return Response.json({ error: "Keep the first name under 120 characters." }, { status: 400 });
       const id = createHash("sha256").update(email).digest("hex");
       const member = mailDb.collection("onlineMeetingMembers").doc(id);
-      const result = await mailDb.runTransaction(async (transaction) => {
+      const result = await mailDb.runTransaction(async (transaction: Transaction) => {
         const prior = await transaction.get(member);
         const alreadyVerified = prior.exists && prior.get("status") === "verified";
         transaction.set(member, {
@@ -207,7 +215,7 @@ export async function POST(request: Request) {
     const campaign = parseCampaign(body);
     if (typeof campaign === "string") return Response.json({ error: campaign }, { status: 400 });
 
-    let parentHistory: FirebaseFirestore.DocumentSnapshot | undefined;
+    let parentHistory: DocumentSnapshot<DocumentData> | undefined;
     if (body.historyId) {
       if (typeof body.historyId !== "string" || body.historyId.length > 150 || body.historyId.includes("/")) return Response.json({ error: "Choose a valid email from history." }, { status: 400 });
       parentHistory = await mailDb.collection("mailingHistory").doc(body.historyId).get();
@@ -294,7 +302,7 @@ export async function PATCH(request: Request) {
         return Response.json({ error: "The repeat end must be on or after the first send." }, { status: 400 });
       }
       const ref = mailDb.collection("mailingSchedules").doc(body.id);
-      const updated = await mailDb.runTransaction(async (transaction) => {
+      const updated = await mailDb.runTransaction(async (transaction: Transaction) => {
         const prior = await transaction.get(ref);
         if (!prior.exists) return false;
         const lock = prior.get("processingUntil") as Timestamp | undefined;

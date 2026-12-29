@@ -1,4 +1,5 @@
 import { FieldValue } from "firebase-admin/firestore";
+import type { DocumentData, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAuth } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
       collection.where("readAt", "==", null).count().get(),
     ]);
     return NextResponse.json({
-      notifications: notifications.docs.map((document) => serializeValue({ id: document.id, ...document.data() })),
+      notifications: notifications.docs.map((document: QueryDocumentSnapshot<DocumentData>) => serializeValue({ id: document.id, ...document.data() })),
       unreadCount: unread.data().count,
     }, { headers: CACHE_CONTROL });
   } catch (error) {

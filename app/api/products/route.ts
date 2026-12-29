@@ -1,4 +1,4 @@
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
@@ -21,8 +21,7 @@ import {
 } from "@/lib/products";
 import { validateProductCategory } from "@/lib/product-categories";
 import { richTextToPlainText } from "@/lib/rich-text";
-
-type StoredRecord = Record<string, unknown>;
+import type { PublicProduct } from "@/lib/types";
 
 function timestamp(value: unknown): number {
   if (value && typeof value === "object" && "toMillis" in value && typeof value.toMillis === "function") {
@@ -83,18 +82,20 @@ export async function GET(request: NextRequest) {
       } catch (error) { console.warn("Using Firestore product listing fallback because D1 is unavailable or not ready.", error); }
     }
 
-    const availableProducts = adminView
-      ? (await firestore().collection("products").get()).docs.map((document) => serializeProduct(document) as unknown as StoredRecord)
-      : await getCachedActiveProducts() as unknown as StoredRecord[];
+    const availableProducts: PublicProduct[] = adminView
+      ? (await firestore().collection("products").get()).docs.map(
+        (document: QueryDocumentSnapshot<DocumentData>) => serializeProduct(document),
+      )
+      : await getCachedActiveProducts();
     const matching = availableProducts
-      .filter((product) => !status || product.status === status)
-      .filter((product) => !category || product.category === category)
-      .filter((product) => featured === null || Boolean(product.featured) === (featured === "true"))
-      .filter((product) => {
+      .filter((product: PublicProduct) => !status || product.status === status)
+      .filter((product: PublicProduct) => !category || product.category === category)
+      .filter((product: PublicProduct) => featured === null || Boolean(product.featured) === (featured === "true"))
+      .filter((product: PublicProduct) => {
         if (!search) return true;
         return `${product.name ?? ""} ${richTextToPlainText(String(product.description ?? ""))}`.toLowerCase().includes(search);
       })
-      .sort((left, right) => timestamp(right.createdAt) - timestamp(left.createdAt));
+      .sort((left: PublicProduct, right: PublicProduct) => timestamp(right.createdAt) - timestamp(left.createdAt));
 
     const total = matching.length;
     const totalPages = Math.max(1, Math.ceil(total / limit));
