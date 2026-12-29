@@ -10,6 +10,11 @@ const PAYMENT_STATUSES = ["pending", "paid", "failed", "refunded"] as const;
 export type ValidatedOrderInput = {
   customer: OrderCustomer;
   items: Array<{ product: string; quantity: number; variantId?: string }>;
+  deliveryArea: string;
+  deliveryLabel: string;
+  deliveryFee: number;
+  deliveryType: "pickup" | "delivery";
+  mpesaCode: string;
   notes?: string;
 };
 
@@ -58,6 +63,18 @@ export function validateOrderBody(value: unknown): ValidatedOrderInput {
     },
   };
 
+  const deliveryArea = requiredString(value, "deliveryArea", 50);
+  if (!/^[a-z0-9][a-z0-9_-]{0,49}$/.test(deliveryArea)) throw new HttpError(400, "A valid delivery area is required");
+  const deliveryLabel = requiredString(value, "deliveryLabel", 80);
+  const deliveryFee = value.deliveryFee;
+  if (typeof deliveryFee !== "number" || !Number.isSafeInteger(deliveryFee) || deliveryFee < 0 || deliveryFee > 100_000) {
+    throw new HttpError(400, "A valid delivery fee is required");
+  }
+  const deliveryType = value.deliveryType;
+  if (deliveryType !== "pickup" && deliveryType !== "delivery") throw new HttpError(400, "A valid delivery type is required");
+  const mpesaCode = requiredString(value, "mpesaCode", 30);
+  if (!/^[a-z0-9]{6,30}$/i.test(mpesaCode)) throw new HttpError(400, "M-Pesa code is invalid");
+
   if (!Array.isArray(value.items) || value.items.length === 0 || value.items.length > 50) {
     throw new HttpError(400, "items must contain between 1 and 50 products");
   }
@@ -75,7 +92,7 @@ export function validateOrderBody(value: unknown): ValidatedOrderInput {
     throw new HttpError(400, "Each product option may appear only once");
   }
 
-  return { customer, items, notes: optionalString(value, "notes", 2000) };
+  return { customer, items, deliveryArea, deliveryLabel, deliveryFee, deliveryType, mpesaCode, notes: optionalString(value, "notes", 2000) };
 }
 
 export function validateStatusBody(value: unknown) {

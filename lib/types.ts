@@ -133,6 +133,14 @@ export interface ChatSettings {
   categories: ChatCategory[];
 }
 
+export interface DeliveryOption {
+  id: string;
+  label: string;
+  fee: number;
+  type: "pickup" | "delivery";
+  active: boolean;
+}
+
 export interface Article {
   id?: string;
   title: string;
@@ -202,6 +210,10 @@ export interface Order {
   shipping: number;
   total: number;
   deliveryFeePending?: boolean;
+  deliveryArea?: string;
+  deliveryLabel?: string;
+  deliveryType?: "pickup" | "delivery";
+  mpesaCode?: string;
   paymentMethod: "mpesa" | "bank_transfer" | "cash_on_delivery" | "card" | "pending";
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
   orderStatus: string;

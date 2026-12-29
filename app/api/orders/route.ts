@@ -3,6 +3,8 @@ import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAdmin, requireAuth } from "@/lib/auth";
 import { PUBLIC_PRODUCTS_TAG } from "@/lib/cache-tags";
+import { getDeliveryOption } from "@/lib/delivery-options";
+import { getCachedDeliveryOptions } from "@/lib/delivery-settings";
 import type { Product, ProductVariant } from "@/lib/types";
 import {
   beginD1ReadModelUpdate,
@@ -58,6 +60,11 @@ export async function POST(request: NextRequest) {
     const user = await requireAuth(request);
     const body: unknown = await request.json().catch(() => null);
     const input = validateOrderBody(body);
+    const delivery = getDeliveryOption(input.deliveryArea, await getCachedDeliveryOptions());
+    if (!delivery) throw new HttpError(400, "That delivery option is no longer available. Refresh checkout and choose another option.");
+    if (delivery.label !== input.deliveryLabel || delivery.fee !== input.deliveryFee || delivery.type !== input.deliveryType) {
+      throw new HttpError(409, "Delivery details changed. Review the updated parcel price and submit your order again.");
+    }
     const database = firestore();
     const orderReference = database.collection("orders").doc();
     const productsCollection = database.collection("products").withConverter(productConverter);
@@ -93,7 +100,7 @@ export async function POST(request: NextRequest) {
         transaction.update(product.ref, { ...(update.variants ? { variants: update.variants } : {}), stockQuantity, inStock: stockQuantity > 0, updatedAt: FieldValue.serverTimestamp() });
       }
       const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      const shipping = 0;
+      const shipping = delivery.fee;
       transaction.set(orderReference, {
         userId: user.uid,
         orderNumber: createOrderNumber(),
@@ -101,12 +108,16 @@ export async function POST(request: NextRequest) {
         items,
         subtotal,
         shipping,
-        total: subtotal,
-        deliveryFeePending: true,
-        paymentMethod: "pending",
+        total: subtotal + shipping,
+        deliveryArea: delivery.id,
+        deliveryLabel: delivery.label,
+        deliveryType: delivery.type,
+        mpesaCode: input.mpesaCode,
+        deliveryFeePending: false,
+        paymentMethod: "mpesa",
         paymentStatus: "pending",
         orderStatus: "pending",
-        shippingMethod: "to_be_confirmed",
+        shippingMethod: delivery.type === "pickup" ? "pickup" : "standard",
         ...(input.notes ? { notes: input.notes } : {}),
         ...orderTimestamps(),
       });

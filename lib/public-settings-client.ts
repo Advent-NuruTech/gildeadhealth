@@ -1,13 +1,13 @@
 "use client";
 
-import type { ChatSettings, ProductCategory, ResourceTaxonomy } from "@/lib/types";
+import type { ChatSettings, DeliveryOption, ProductCategory, ResourceTaxonomy } from "@/lib/types";
 
 let taxonomyRequest: Promise<ResourceTaxonomy> | undefined;
 let chatSettingsRequest: Promise<ChatSettings> | undefined;
 let productCategoriesRequest: Promise<ProductCategory[]> | undefined;
 
-function fetchJson<T>(path: string): Promise<T> {
-  return fetch(path).then((response) => {
+function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
+  return fetch(path, init).then((response) => {
     if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
     return response.json() as Promise<T>;
   });
@@ -29,6 +29,11 @@ export function getPublicChatSettings() {
       throw error;
     });
   return chatSettingsRequest;
+}
+
+export function getPublicDeliveryOptions() {
+  return fetchJson<{ options: DeliveryOption[] }>("/api/delivery-options", { cache: "no-store" })
+    .then(({ options }) => options);
 }
 
 export function getPublicProductCategories() {

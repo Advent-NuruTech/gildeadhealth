@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Header from "@/components/public/Header";
-import Footer from "@/components/public/Footer";
+import ConditionalFooter from "@/components/public/ConditionalFooter";
 import FloatingActions from "@/components/public/FloatingActions";
 import ScrollToTop from "@/components/public/ScrollToTop";
 
@@ -10,7 +10,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       <ScrollToTop />
       <Header />
       <main className="flex-grow">{children}</main>
-      <Footer />
+      <ConditionalFooter />
       <FloatingActions />
     </div>
   );
