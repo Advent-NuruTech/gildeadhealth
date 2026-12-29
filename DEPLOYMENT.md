@@ -1,5 +1,9 @@
 # Git and Vercel deployment
 
+Use Node.js 24.12.0 or newer for local development and Coolify/Railpack builds.
+The `.node-version` file pins 24.12.0, and `package.json` plus `.npmrc` enforce
+the minimum runtime required by the Firebase packages.
+
 ## 1. Verify locally
 
 Keep real credentials only in `.env.local` and run:

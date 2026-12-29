@@ -129,7 +129,7 @@ export async function GET(request: Request) {
       snapshot.docs.sort((a: QueryDocumentSnapshot<DocumentData>, b: QueryDocumentSnapshot<DocumentData>) => {
         const aTime = a.get(field); const bTime = b.get(field);
         return (bTime instanceof Timestamp ? bTime.toMillis() : 0) - (aTime instanceof Timestamp ? aTime.toMillis() : 0) || a.id.localeCompare(b.id);
-      }).map((item) => ({ id: item.id, ...item.data() }));
+      }).map((item: QueryDocumentSnapshot<DocumentData>) => ({ id: item.id, ...item.data() }));
     return Response.json({
       members: sorted(members, "createdAt"),
       subscribers: sorted(subscribers, "createdAt"),

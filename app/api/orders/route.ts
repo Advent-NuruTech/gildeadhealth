@@ -1,9 +1,9 @@
-import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type DocumentReference, type DocumentSnapshot, type FirestoreDataConverter, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAdmin, requireAuth } from "@/lib/auth";
 import { PUBLIC_PRODUCTS_TAG } from "@/lib/cache-tags";
-import type { ProductVariant } from "@/lib/types";
+import type { Product, ProductVariant } from "@/lib/types";
 import {
   beginD1ReadModelUpdate,
   markD1ReadModelReady,
@@ -20,6 +20,39 @@ import {
   validateOrderBody,
 } from "@/lib/orders";
 
+type ProductDocument = Product & DocumentData;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function isProductVariant(value: unknown): value is ProductVariant {
+  return isRecord(value) && typeof value.id === "string" && typeof value.name === "string" &&
+    typeof value.price === "number" && Number.isFinite(value.price) &&
+    typeof value.stockQuantity === "number" && Number.isFinite(value.stockQuantity) &&
+    (value.image === undefined || typeof value.image === "string");
+}
+
+function isProductDocument(value: DocumentData): value is ProductDocument {
+  return typeof value.name === "string" && typeof value.slug === "string" &&
+    typeof value.description === "string" && typeof value.category === "string" &&
+    typeof value.price === "number" && Number.isFinite(value.price) &&
+    Array.isArray(value.images) && value.images.every((image: unknown) => typeof image === "string") &&
+    typeof value.inStock === "boolean" && typeof value.stockQuantity === "number" &&
+    Number.isFinite(value.stockQuantity) && typeof value.featured === "boolean" &&
+    (value.status === "active" || value.status === "inactive" || value.status === "draft") &&
+    (value.variants === undefined || (Array.isArray(value.variants) && value.variants.every(isProductVariant)));
+}
+
+const productConverter: FirestoreDataConverter<ProductDocument> = {
+  toFirestore: (product) => product,
+  fromFirestore: (snapshot) => {
+    const product = snapshot.data();
+    if (!isProductDocument(product)) throw new Error("A stored product document is invalid");
+    return product;
+  },
+};
+
 export async function POST(request: NextRequest) {
   try {
     const user = await requireAuth(request);
@@ -27,16 +60,18 @@ export async function POST(request: NextRequest) {
     const input = validateOrderBody(body);
     const database = firestore();
     const orderReference = database.collection("orders").doc();
-    const productReferences = [...new Set(input.items.map((item) => item.product))].map((id) => database.collection("products").doc(id));
+    const productsCollection = database.collection("products").withConverter(productConverter);
+    const productReferences: DocumentReference<ProductDocument>[] = [...new Set(input.items.map((item) => item.product))].map((id) => productsCollection.doc(id));
 
     await database.runTransaction(async (transaction: Transaction) => {
-      const products = await Promise.all(productReferences.map((reference) => transaction.get(reference)));
-      const byId = new Map(products.map((product) => [product.id, product]));
+      const products: DocumentSnapshot<ProductDocument>[] = await Promise.all(productReferences.map((reference) => transaction.get(reference)));
+      const byId = new Map(products.map((product: DocumentSnapshot<ProductDocument>) => [product.id, product]));
       const updates = new Map<string, { variants?: Array<{ id: string; name: string; price: number; stockQuantity: number; image?: string }>; stockQuantity: number }>();
       const items = input.items.map((requested) => {
         const product = byId.get(requested.product);
         if (!product?.exists) throw new HttpError(400, "A product in your cart was not found");
-        const data = product.data() ?? {};
+        const data = product.data();
+        if (!data) throw new HttpError(400, "A product in your cart was not found");
         const variants = Array.isArray(data.variants) ? data.variants : [];
         const update = updates.get(product.id) ?? { variants: variants.length ? variants.map((v: ProductVariant) => ({ ...v })) : undefined, stockQuantity: Number(data.stockQuantity ?? 0) };
         if (data.status !== "active") throw new HttpError(400, `Product ${String(data.name)} is unavailable`);
@@ -53,7 +88,9 @@ export async function POST(request: NextRequest) {
       });
       for (const [id, update] of updates) {
         const stockQuantity = update.variants ? update.variants.reduce((sum: number, v: ProductVariant) => sum + v.stockQuantity, 0) : update.stockQuantity;
-        transaction.update(byId.get(id)!.ref, { ...(update.variants ? { variants: update.variants } : {}), stockQuantity, inStock: stockQuantity > 0, updatedAt: FieldValue.serverTimestamp() });
+        const product = byId.get(id);
+        if (!product) throw new Error("An updated product was not loaded in the checkout transaction");
+        transaction.update(product.ref, { ...(update.variants ? { variants: update.variants } : {}), stockQuantity, inStock: stockQuantity > 0, updatedAt: FieldValue.serverTimestamp() });
       }
       const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
       const shipping = 0;

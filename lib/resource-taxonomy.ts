@@ -1,7 +1,7 @@
 import "server-only";
 
 import slugify from "slugify";
-import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type WriteBatch } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type QuerySnapshot, type WriteBatch } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
 import type { ResourceMajorCategory, ResourceSubcategory, ResourceTaxonomy } from "@/lib/types";
@@ -82,7 +82,7 @@ async function initialRecords(articleDocuments?: QueryDocumentSnapshot<DocumentD
     db.collection("categories").get(),
     articleDocuments
       ? Promise.resolve(articleDocuments)
-      : db.collection("articles").get().then((snapshot) => snapshot.docs),
+      : db.collection("articles").get().then((snapshot: QuerySnapshot<DocumentData>) => snapshot.docs),
   ]);
   const records: TaxonomyRecord[] = [...DEFAULT_MAJORS];
   DEFAULT_ARTICLE_SUBCATEGORIES.forEach(([slug, name], order) => records.push({
@@ -176,8 +176,12 @@ export async function getResourceTaxonomy(options: {
   const majorCounts = new Map<string, number>();
   const subcategoryCounts = new Map<string, number>();
   const baseTaxonomy: ResourceTaxonomy = {
-    majors: records.filter((item) => item.kind === "major").map((item) => ({ ...item, kind: "major", count: 0 } as ResourceMajorCategory)),
-    subcategories: records.filter((item) => item.kind === "subcategory").map((item) => ({ ...item, kind: "subcategory", parentId: item.parentId!, count: 0 } as ResourceSubcategory)),
+    majors: records
+      .filter((item: TaxonomyRecord): item is TaxonomyRecord & { kind: "major" } => item.kind === "major")
+      .map((item: TaxonomyRecord & { kind: "major" }): ResourceMajorCategory => ({ ...item, count: 0 })),
+    subcategories: records
+      .filter((item: TaxonomyRecord): item is TaxonomyRecord & { kind: "subcategory"; parentId: string } => item.kind === "subcategory" && typeof item.parentId === "string")
+      .map((item: TaxonomyRecord & { kind: "subcategory"; parentId: string }): ResourceSubcategory => ({ ...item, count: 0 })),
   };
   if (options.includeCounts !== false) {
     const articlesForCounts = articleDocuments ?? (await db.collection("articles").get()).docs;
@@ -189,8 +193,8 @@ export async function getResourceTaxonomy(options: {
       if (assignment.subcategoryId) subcategoryCounts.set(assignment.subcategoryId, (subcategoryCounts.get(assignment.subcategoryId) ?? 0) + 1);
     }
   }
-  baseTaxonomy.majors.forEach((item) => { item.count = majorCounts.get(item.id) ?? 0; });
-  baseTaxonomy.subcategories.forEach((item) => { item.count = subcategoryCounts.get(item.id) ?? 0; });
+  baseTaxonomy.majors.forEach((item: ResourceMajorCategory) => { item.count = majorCounts.get(item.id) ?? 0; });
+  baseTaxonomy.subcategories.forEach((item: ResourceSubcategory) => { item.count = subcategoryCounts.get(item.id) ?? 0; });
   baseTaxonomy.majors.sort((a: ResourceMajorCategory, b: ResourceMajorCategory) => a.order - b.order || a.name.localeCompare(b.name));
   baseTaxonomy.subcategories.sort((a: ResourceSubcategory, b: ResourceSubcategory) => a.order - b.order || a.name.localeCompare(b.name));
   return baseTaxonomy;
