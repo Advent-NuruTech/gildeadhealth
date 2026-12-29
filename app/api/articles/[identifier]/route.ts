@@ -1,4 +1,4 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { deleteArticleContent, getArticleContent, saveArticleContent } from "@/lib/article-content";
@@ -118,7 +118,7 @@ export async function PUT(
 
     try {
       if (content !== undefined) await saveArticleContent(identifier, content);
-      await firestore().runTransaction(async (transaction) => {
+      await firestore().runTransaction(async (transaction: Transaction) => {
         const author = metadata.author as { uid: string; managed?: boolean } | undefined;
         if (author?.managed && !(await transaction.get(firestore().collection("authors").doc(author.uid))).exists) throw new HttpError(400, "The selected author no longer exists. Choose another author.");
         transaction.update(reference, updateArticleMetadata(metadata, existingData.published === true));

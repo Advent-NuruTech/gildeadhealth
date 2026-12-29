@@ -1,3 +1,4 @@
+import type { DocumentData, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { errorResponse, HttpError, requireAuth } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
@@ -6,7 +7,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await requireAuth(request);
     const docs = await firestore().collection("users").doc(user.uid).collection("addresses").get();
-    return NextResponse.json({ addresses: docs.docs.map((doc) => ({ id: doc.id, ...doc.data() })) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ addresses: docs.docs.map((doc: QueryDocumentSnapshot<DocumentData>) => ({ id: doc.id, ...doc.data() })) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return errorResponse(error); }
 }
 export async function PUT(request: NextRequest) {

@@ -1,4 +1,4 @@
-import { FieldPath } from "firebase-admin/firestore";
+import { FieldPath, type DocumentData, type QueryDocumentSnapshot, type Transaction } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { errorResponse, HttpError, requireAdmin } from "@/lib/auth";
@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
         includeDrafts: true,
         articleDocuments: snapshot.docs,
       });
-      availableArticles = snapshot.docs.map((document) => ({
+      availableArticles = snapshot.docs.map((document: QueryDocumentSnapshot<DocumentData>) => ({
         ...serializeArticle(document),
         ...resolveArticleAssignment(document.data(), resourceCategories),
       }));
@@ -180,7 +180,7 @@ export async function POST(request: NextRequest) {
     const reference = firestore().collection("articles").doc();
 
     try {
-      await firestore().runTransaction(async (transaction) => {
+      await firestore().runTransaction(async (transaction: Transaction) => {
         if (author.managed && !(await transaction.get(firestore().collection("authors").doc(author.uid))).exists) throw new HttpError(400, "The selected author no longer exists. Choose another author.");
         transaction.set(reference, createArticleMetadata({ ...metadata, slug, author }));
       });

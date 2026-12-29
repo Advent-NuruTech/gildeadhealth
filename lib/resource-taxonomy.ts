@@ -1,7 +1,7 @@
 import "server-only";
 
 import slugify from "slugify";
-import { FieldValue, type DocumentData, type QueryDocumentSnapshot } from "firebase-admin/firestore";
+import { FieldValue, type DocumentData, type QueryDocumentSnapshot, type WriteBatch } from "firebase-admin/firestore";
 import { HttpError } from "@/lib/auth";
 import { firestore } from "@/lib/firestore";
 import type { ResourceMajorCategory, ResourceSubcategory, ResourceTaxonomy } from "@/lib/types";
@@ -120,7 +120,7 @@ async function initialRecords(articleDocuments?: QueryDocumentSnapshot<DocumentD
   return { records, articles };
 }
 
-async function commitInChunks(operations: Array<(batch: FirebaseFirestore.WriteBatch) => void>) {
+async function commitInChunks(operations: Array<(batch: WriteBatch) => void>) {
   for (let index = 0; index < operations.length; index += 450) {
     const batch = firestore().batch();
     operations.slice(index, index + 450).forEach((operation) => operation(batch));
@@ -146,7 +146,7 @@ export async function getResourceTaxonomy(options: {
     records = initial.records;
     articleDocuments = initial.articles;
     if (options.initialize) {
-      const operations: Array<(batch: FirebaseFirestore.WriteBatch) => void> = records.map((record) => (batch) => {
+      const operations: Array<(batch: WriteBatch) => void> = records.map((record) => (batch) => {
         const { id, ...data } = record;
         batch.set(collection.doc(id), { ...data, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       });
@@ -160,10 +160,11 @@ export async function getResourceTaxonomy(options: {
       await collection.doc(CONFIG_ID).set({ version: 2, initializedAt: FieldValue.serverTimestamp() });
     }
   } else if (options.initialize) {
-    articleDocuments ??= (await db.collection("articles").get()).docs;
-    const operations = articleDocuments
+    const articlesForMigration = articleDocuments ?? (await db.collection("articles").get()).docs;
+    articleDocuments = articlesForMigration;
+    const operations = articlesForMigration
       .filter((article) => typeof article.data().majorCategoryId !== "string")
-      .map((article) => (batch: FirebaseFirestore.WriteBatch) => batch.update(article.ref, {
+      .map((article) => (batch: WriteBatch) => batch.update(article.ref, {
         ...legacyAssignment(article.data(), records),
         taxonomyMigratedAt: FieldValue.serverTimestamp(),
       }));
@@ -177,8 +178,9 @@ export async function getResourceTaxonomy(options: {
     subcategories: records.filter((item) => item.kind === "subcategory").map((item) => ({ ...item, kind: "subcategory", parentId: item.parentId!, count: 0 } as ResourceSubcategory)),
   };
   if (options.includeCounts !== false) {
-    articleDocuments ??= (await db.collection("articles").get()).docs;
-    const visible = articleDocuments.filter((item) => options.includeDrafts || item.data().published === true);
+    const articlesForCounts = articleDocuments ?? (await db.collection("articles").get()).docs;
+    articleDocuments = articlesForCounts;
+    const visible = articlesForCounts.filter((item) => options.includeDrafts || item.data().published === true);
     for (const article of visible) {
       const assignment = resolveArticleAssignment(article.data(), baseTaxonomy);
       majorCounts.set(assignment.majorCategoryId, (majorCounts.get(assignment.majorCategoryId) ?? 0) + 1);
@@ -221,7 +223,7 @@ export async function updateArticlesForTaxonomyChange(
   updates: Record<string, unknown>,
 ) {
   const articles = await firestore().collection("articles").get();
-  const operations = articles.docs.filter((item) => predicate(item.data())).map((item) => (batch: FirebaseFirestore.WriteBatch) => {
+  const operations = articles.docs.filter((item) => predicate(item.data())).map((item) => (batch: WriteBatch) => {
     batch.update(item.ref, { ...updates, updatedAt: FieldValue.serverTimestamp() });
   });
   await commitInChunks(operations);
